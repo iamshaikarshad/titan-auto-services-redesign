@@ -217,16 +217,34 @@ export default function AdminPage() {
     setAdditionalCharges(additionalCharges.filter((_, i) => i !== index))
   }
 
-  const calculateTotalWithCharges = () => {
-    const basePrice = parseFloat(priceInput) || 0
-    const chargesTotal = additionalCharges.reduce((sum, charge) => sum + (parseFloat(charge.amount) || 0), 0)
-    return basePrice + chargesTotal
+  const calculateSubtotal = () => {
+    const basePence = Math.round((parseFloat(priceInput) || 0) * 100)
+    const chargesPence = additionalCharges.reduce((sum, charge) => sum + Math.round((parseFloat(charge.amount) || 0) * 100), 0)
+    return (basePence + chargesPence) / 100
+  }
+
+  const calculateVat = () => Math.round(calculateSubtotal() * 100 * 0.2) / 100
+  const calculateTotalWithCharges = () => (Math.round(calculateSubtotal() * 100) + Math.round(calculateVat() * 100)) / 100
+
+  const restoreBookingPrice = (booking: Booking) => {
+    const chargesSection = (booking.notes || '').split('\n\n--- Additional Charges ---')[1]
+    const lines = chargesSection?.split('\n') || []
+    const baseLine = lines.find(line => line.startsWith('Base Service: £'))
+    const savedBase = baseLine ? Number(baseLine.slice('Base Service: £'.length)) : NaN
+    const charges = lines
+      .filter(line => line.includes(': £') && !line.startsWith('Base Service:') && !line.startsWith('Total:'))
+      .map(line => {
+        const [description, amount] = line.split(': £')
+        return { description: description.trim(), amount: amount?.trim() || '0' }
+      })
+    setAdditionalCharges(charges)
+    setPriceInput(String(Number.isFinite(savedBase) ? savedBase : (parseFloat(String(booking.total_price)) || 0)))
   }
 
   const handleSavePriceWithCharges = async () => {
     if (!selectedBooking) return
     
-    const totalPrice = calculateTotalWithCharges()
+    const totalPrice = calculateSubtotal()
     
     // Build notes with charges breakdown
     let chargesNote = ''
@@ -243,7 +261,6 @@ export default function AdminPage() {
     const newNotes = notesWithoutOldCharges + chargesNote
     
     await updateBookingPrice(selectedBooking.id, totalPrice, newNotes)
-    setAdditionalCharges([])
   }
 
   // Initialize price input and parse charges when selecting a booking
@@ -252,22 +269,7 @@ export default function AdminPage() {
     
     setEditingPrice(false)
     
-    // Parse existing charges from notes
-    let parsedCharges: Array<{ description: string; amount: string }> = []
-    const notes = selectedBooking.notes || ''
-    const chargesSection = notes.split('\n\n--- Additional Charges ---')[1]
-    if (chargesSection) {
-      const chargeLines = chargesSection.split('\n').filter(l => l.includes(': £') && !l.startsWith('Base Service') && !l.startsWith('Total'))
-      parsedCharges = chargeLines.map(line => {
-        const [desc, amt] = line.split(': £')
-        return { description: desc.trim(), amount: amt?.trim() || '0' }
-      })
-    }
-    setAdditionalCharges(parsedCharges)
-
-    // Use the booking's stored total_price as the displayed base price.
-    // Do not fall back to the current services.base_price because it can change over time.
-    setPriceInput(String(parseFloat(String(selectedBooking.total_price)) || 0))
+    restoreBookingPrice(selectedBooking)
   }, [selectedBooking])
 
   const getTimelineRange = (): { from: Date; to: Date } | null => {
@@ -798,7 +800,7 @@ export default function AdminPage() {
                 <div className="bg-navy-800 rounded-lg p-4 space-y-4">
                   {/* Base Price */}
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-400">Base Service Price</span>
+                    <span className="text-gray-400">Base Service Price (excl. VAT)</span>
                     {editingPrice ? (
                       <div className="flex items-center gap-2">
                         <span className="text-white">£</span>
@@ -869,9 +871,16 @@ export default function AdminPage() {
                     </div>
                   )}
 
-                  {/* Total */}
                   <div className="border-t border-gold-500/20 pt-3 flex items-center justify-between">
-                    <span className="text-gold-500 font-bold">Total</span>
+                    <span className="text-gray-400">Subtotal (excl. VAT)</span>
+                    <span className="text-white font-bold">£{calculateSubtotal().toFixed(2)}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400">VAT (20%)</span>
+                    <span className="text-white font-bold">£{calculateVat().toFixed(2)}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gold-500 font-bold">Total (incl. VAT)</span>
                     <span className="text-gold-500 font-bold text-xl">£{calculateTotalWithCharges().toFixed(2)}</span>
                   </div>
 
@@ -926,20 +935,7 @@ export default function AdminPage() {
                         <Button
                           onClick={() => {
                             setEditingPrice(false)
-                            setPriceInput(String(parseFloat(String(selectedBooking.total_price)) || 0))
-                            // Re-parse charges from notes instead of clearing
-                            const notes = selectedBooking.notes || ''
-                            const chargesSection = notes.split('\n\n--- Additional Charges ---')[1]
-                            if (chargesSection) {
-                              const chargeLines = chargesSection.split('\n').filter((l: string) => l.includes(': £') && !l.startsWith('Base Service') && !l.startsWith('Total'))
-                              const parsedCharges = chargeLines.map((line: string) => {
-                                const [desc, amt] = line.split(': £')
-                                return { description: desc.trim(), amount: amt?.trim() || '0' }
-                              })
-                              setAdditionalCharges(parsedCharges)
-                            } else {
-                              setAdditionalCharges([])
-                            }
+                            restoreBookingPrice(selectedBooking)
                           }}
                           className="bg-navy-700 hover:bg-navy-600 text-gray-300 border border-gold-500/20"
                         >
