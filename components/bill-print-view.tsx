@@ -186,6 +186,10 @@ function InvoiceBody({
   issuedDate: string
   serviceNotes: string
 }) {
+  const subtotalPence = Math.round(basePrice * 100) + additionalCharges.reduce((sum, charge) => sum + Math.round((parseFloat(charge.amount) || 0) * 100), 0)
+  const subtotal = subtotalPence / 100
+  const vat = (Math.round(total * 100) - subtotalPence) / 100
+
   return (
     <div className="p-10 text-gray-800 bg-white" style={{ fontFamily: 'system-ui, sans-serif' }}>
       {/* Header */}
@@ -329,9 +333,19 @@ function InvoiceBody({
       </table>
 
       {/* Total section */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '2rem', borderBottom: 'none', marginBottom: '2rem' }}>
-        <p style={{ fontSize: '1rem', fontWeight: 700, color: '#111' }}>Total</p>
-        <p style={{ fontSize: '1rem', fontWeight: 700, color: '#111' }}>£{total.toFixed(2)}</p>
+      <div style={{ marginBottom: '2rem', color: '#111' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.875rem' }}>
+          <span>Subtotal (excl. VAT)</span>
+          <span>£{subtotal.toFixed(2)}</span>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem', fontSize: '0.875rem' }}>
+          <span>VAT (20%)</span>
+          <span>£{vat.toFixed(2)}</span>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1rem', fontWeight: 700 }}>
+          <span>Total (incl. VAT)</span>
+          <span>£{total.toFixed(2)}</span>
+        </div>
       </div>
 
       {/* Footer */}
